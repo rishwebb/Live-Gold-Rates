@@ -225,7 +225,7 @@ async function getMostActiveMcxContract(symbol) {
   const monthCandidates = getUpcomingMcxMonths(symbol);
   const probes = monthCandidates.flatMap(({ year, month }) => {
     const mm = String(month).padStart(2, '0');
-    return [`${year}-${mm}-05`, `${year}-${mm}-04`, `${year}-${mm}-03`];
+    return [`${year}-${mm}-05`, `${year}-${mm}-04`, `${year}-${mm}-03`, `${year}-${mm}-06`, `${year}-${mm}-02`];
   });
 
   const results = (await Promise.all(probes.map((exp) => fetchMcxContract(symbol, exp)))).filter(
@@ -284,7 +284,7 @@ async function getMcxFuturesRates() {
           }
         : null,
     };
-    setCached('mcx_rates', result, 10_000);
+    setCached('mcx_rates', result, 5_000);
     return result;
   } catch {
     return null;
