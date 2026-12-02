@@ -175,23 +175,68 @@ async function getIndiaBullionRates(city = 'kolkata') {
   }
 }
 
-async function getMcxExpiry(symbol = 'GOLD') {
-  const cacheKey = `mcx_expiry_${symbol}`;
-  const cached = getCached(cacheKey);
-  if (cached) return cached;
+function getUpcomingMcxMonths(symbol) {
+  const months = symbol === 'SILVER' ? [3, 5, 7, 9, 12] : [2, 4, 6, 8, 10, 12];
+  const now = new Date();
+  let year = now.getUTCFullYear();
+  let month = now.getUTCMonth() + 1;
+  const day = now.getUTCDate();
 
-  try {
-    const slug = symbol === 'SILVER' ? 'mcx-silver-price.html' : 'mcx-gold-price.html';
-    const html = await fetchHtml(`https://www.moneycontrol.com/commodity/${slug}`);
-    const match = html.match(/20\d{2}-\d{2}-\d{2}/);
-    if (match?.[0]) {
-      setCached(cacheKey, match[0], 21_600_000);
-      return match[0];
+  const candidates = [];
+  for (let i = 0; i < 14 && candidates.length < 2; i++) {
+    if (months.includes(month) && !(i === 0 && day > 5)) {
+      candidates.push({ year, month });
     }
-  } catch {
-    // fallback
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
   }
-  return '2026-12-04';
+  return candidates;
+}
+
+async function fetchMcxContract(symbol, expiry) {
+  try {
+    const res = await fetchJson(
+      `https://priceapi.moneycontrol.com/pricefeed/mcx/commodityfutures/${symbol}?expiry=${expiry}`
+    );
+    const d = res?.data;
+    const lastPrice = parseFloat(d?.lastPrice);
+    if (!Number.isFinite(lastPrice)) return null;
+    return {
+      data: d,
+      expiry: d.EXPIRY || expiry,
+      vol: parseFloat(d.tradedVol) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function getMostActiveMcxContract(symbol) {
+  const cacheKey = `mcx_active_expiry_${symbol}`;
+  const cachedExp = getCached(cacheKey);
+  if (cachedExp) {
+    const hit = await fetchMcxContract(symbol, cachedExp);
+    if (hit) return hit;
+  }
+
+  const monthCandidates = getUpcomingMcxMonths(symbol);
+  const probes = monthCandidates.flatMap(({ year, month }) => {
+    const mm = String(month).padStart(2, '0');
+    return [`${year}-${mm}-05`, `${year}-${mm}-04`, `${year}-${mm}-03`];
+  });
+
+  const results = (await Promise.all(probes.map((exp) => fetchMcxContract(symbol, exp)))).filter(
+    Boolean
+  );
+  if (!results.length) return null;
+
+  results.sort((a, b) => b.vol - a.vol);
+  const best = results[0];
+  setCached(cacheKey, best.expiry, 3_600_000);
+  return best;
 }
 
 async function getMcxFuturesRates() {
@@ -199,18 +244,13 @@ async function getMcxFuturesRates() {
   if (cached) return cached;
 
   try {
-    const [goldExp, silverExp] = await Promise.all([
-      getMcxExpiry('GOLD'),
-      getMcxExpiry('SILVER'),
+    const [goldBest, silverBest] = await Promise.all([
+      getMostActiveMcxContract('GOLD'),
+      getMostActiveMcxContract('SILVER'),
     ]);
 
-    const [goldRes, silverRes] = await Promise.all([
-      fetchJson(`https://priceapi.moneycontrol.com/pricefeed/mcx/commodityfutures/GOLD?expiry=${goldExp}`),
-      fetchJson(`https://priceapi.moneycontrol.com/pricefeed/mcx/commodityfutures/SILVER?expiry=${silverExp}`),
-    ]);
-
-    const gd = goldRes?.data;
-    const sd = silverRes?.data;
+    const gd = goldBest?.data;
+    const sd = silverBest?.data;
     const gLast = parseFloat(gd?.lastPrice);
     const sLast = parseFloat(sd?.lastPrice);
 
@@ -229,7 +269,7 @@ async function getMcxFuturesRates() {
             highPer10g: parseFloat(gd.highPrice) || gLast,
             lowPer10g: parseFloat(gd.lowPrice) || gLast,
             changePct: parseFloat(gd.perChange) || 0,
-            expiry: gd.EXPIRY || goldExp,
+            expiry: goldBest.expiry,
           }
         : null,
       silver: Number.isFinite(sLast)
@@ -240,7 +280,7 @@ async function getMcxFuturesRates() {
             highPerKg: parseFloat(sd.highPrice) || sLast,
             lowPerKg: parseFloat(sd.lowPrice) || sLast,
             changePct: parseFloat(sd.perChange) || 0,
-            expiry: sd.EXPIRY || silverExp,
+            expiry: silverBest.expiry,
           }
         : null,
     };
