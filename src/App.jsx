@@ -30,8 +30,8 @@ export default function App() {
   const [unit, setUnit] = useState('10g');
   const [selectedMetal, setSelectedMetal] = useState('XAU');
   const [intervalKey, setIntervalKey] = useState('1M');
-  const [syncSeconds, setSyncSeconds] = useState(15);
-  const [countdown, setCountdown] = useState(15);
+  const [syncSeconds, setSyncSeconds] = useState(30);
+  const [countdown, setCountdown] = useState(30);
 
   const [rates, setRates] = useState(null);
   const [history, setHistory] = useState(null);

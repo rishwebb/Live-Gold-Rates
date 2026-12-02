@@ -284,7 +284,7 @@ async function getMcxFuturesRates() {
           }
         : null,
     };
-    setCached('mcx_rates', result, 5_000);
+    setCached('mcx_rates', result, 15_000);
     return result;
   } catch {
     return null;

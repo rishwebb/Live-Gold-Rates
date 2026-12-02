@@ -7,7 +7,7 @@ export async function onRequestGet({ request }) {
     const data = await getRatesPayload(city);
     return Response.json(data, {
       headers: {
-        'Cache-Control': 'public, max-age=5',
+        'Cache-Control': 'public, max-age=15',
       },
     });
   } catch (err) {
